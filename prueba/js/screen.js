@@ -1,8 +1,8 @@
-import { Game, H, PER_ROUND } from './game.js?v=2612231517';
-import { createHost, randomId } from './net.js?v=2612231517';
-import { MAX_PLAYERS, CORNER } from './config.js?v=2612231517';
-import { Track } from './track.js?v=2612231517';
-import * as audio from './audio.js?v=2612231517';
+import { Game, H, PER_ROUND } from './game.js?v=2612231522';
+import { createHost, randomId } from './net.js?v=2612231522';
+import { MAX_PLAYERS, CORNER } from './config.js?v=2612231522';
+import { Track } from './track.js?v=2612231522';
+import * as audio from './audio.js?v=2612231522';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), COLORS = ['#d9263f', '#2459d6', '#0b7a4b', '#8a2fb8'];
@@ -161,10 +161,14 @@ createHost({
     }
     if (!p) return;
     if (p.link !== link) { p.link = link; p.track.reset(); } // responde siempre por donde el celular esté hablando
-    p.seen = performance.now(); if (m.t === 'a') p.got = (p.got || 0) + 1;
+    p.seen = performance.now(); if (m.t === 'a') p.got = (p.got || 0) + (Array.isArray(m.b) ? m.b.length : 1);
     if (!p.on) { p.on = true; refresh(); }
     if (m.t === 'ping') return link.send({ t: 'pong', k: m.k, got: p.got || 0 });
     if (m.t === 'c') { p.calib = ['center', 'corner'].includes(m.step) ? m.step : null; if (!p.calib) audio.sfx.ready(); return refresh(); }
+    if (m.t === 'a' && Array.isArray(m.b)) {
+      for (const s of m.b.slice(0, 12)) if (Array.isArray(s) && s.every(Number.isFinite) && s.length === 3) p.track.push(s[0], unit(s[1]), unit(s[2]), performance.now());
+      return;
+    }
     if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
     if (m.t === 'a') p.track.push(Number.isFinite(m.k) ? m.k : performance.now(), unit(m.x), unit(m.y), performance.now());
     if (m.t === 's' && !p.calib) {

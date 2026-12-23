@@ -1,7 +1,7 @@
 // Reproduce la mira con fluidez aunque los datos lleguen a destiempo.
 // Cada muestra trae la hora del celular: se dibuja un instante atrás, interpolando entre muestras,
 // y ese instante se ajusta solo según lo irregular que esté la red.
-const MIN = 18, MAX = 230, AHEAD = 45;
+const MIN = 18, MAX = 450, AHEAD = 45;
 
 export class Track {
   constructor() { this.reset(); }

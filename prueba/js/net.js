@@ -1,5 +1,5 @@
 // Conexión pantalla <-> celular. Vía principal: WebRTC (PeerJS). Respaldo: MQTT por WebSocket.
-import { CONFIG } from './config.js?v=2612231517';
+import { CONFIG } from './config.js?v=2612231522';
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export function randomId(n = 10) {
@@ -153,8 +153,14 @@ export function createClient({ room, cid, onMessage, onState, onPing }) {
       let lib; try { lib = await loadMqtt(); } catch { return; }
       if (active || mine !== attempt) return;
       const c = (relay = lib.connect(CONFIG.mqttUrl, { reconnectPeriod: 3000, connectTimeout: 8000 }));
-      const link = { rate: 40, send: (m) => c.publish(`${topic(room)}/up`, JSON.stringify({ c: cid, m })) };
-      link.aim = (m) => { if (c.connected && !(c.stream?.socket?.bufferedAmount > 1500)) link.send(m); };
+      const link = { rate: 33, send: (m) => c.publish(`${topic(room)}/up`, JSON.stringify({ c: cid, m })) };
+      // El servidor público deja pasar pocos mensajes por segundo: van pocos paquetes con varias posiciones cada uno.
+      let batch = [], flushAt = 0;
+      link.aim = (m) => {
+        const now = performance.now(); batch.push([m.k, m.x, m.y]); if (batch.length > 12) batch.shift();
+        if (now - flushAt < 125 || !c.connected || c.stream?.socket?.bufferedAmount > 1500) return;
+        flushAt = now; link.send({ t: 'a', b: batch }); batch = [];
+      };
       c.on('connect', () => c.subscribe(`${topic(room)}/down/${cid}`, () => { if (!active) link.send(hello); }));
       c.on('message', (_, raw) => mine === attempt && receive(link, parse(raw.toString())));
       c.on('error', () => {});

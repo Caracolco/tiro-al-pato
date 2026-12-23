@@ -1,6 +1,6 @@
-import { createClient, randomId } from './net.js?v=2612231517';
-import { Aimer, direction } from './aim.js?v=2612231517';
-import * as audio from './audio.js?v=2612231517';
+import { createClient, randomId } from './net.js?v=2612231522';
+import { Aimer, direction } from './aim.js?v=2612231522';
+import * as audio from './audio.js?v=2612231522';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 const room = location.hash.slice(1);
@@ -53,7 +53,7 @@ else client = createClient({
   },
   onPing(ms, direct, got, quick) {
     const now = performance.now(), s = (now - diag.at) / 1000, per = (a, b) => Math.max(0, Math.round((a - b) / s));
-    if (online) $('link').textContent = `Prueba 1 · ${direct ? `directa${quick ? ' rápida' : ''}` : 'por servidor'} ${ms} ms · sensor ${per(samples, diag.samples)}/s · envía ${per(sent, diag.sent)}/s · llega ${per(got, diag.got)}/s`;
+    if (online) $('link').textContent = `${direct ? '' : 'Usa el mismo wifi del PC para que vaya fluida. '}Prueba 2 · ${direct ? `directa${quick ? ' rápida' : ''}` : 'por servidor'} ${ms} ms · sensor ${per(samples, diag.samples)}/s · envía ${per(sent, diag.sent)}/s · llega ${per(got, diag.got)}/s`;
     Object.assign(diag, { at: now, samples, sent, got });
   },
   onMessage(m) {
