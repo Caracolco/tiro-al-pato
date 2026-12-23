@@ -1,5 +1,5 @@
 // Orientación del celular -> punto en la pantalla (0..1).
-import { CORNER } from './config.js?v=2612231451';
+import { CORNER } from './config.js?v=2612231512';
 const RAD = Math.PI / 180;
 
 /** Dirección a la que apunta el borde superior del celular. No depende de cómo se gire la muñeca. */
@@ -15,10 +15,7 @@ export class Aimer {
   feed(yaw, pitch, t) {
     if (!this.f) this.f = { yaw, pitch, t };
     const f = this.f, dy = delta(yaw, f.yaw), dp = pitch - f.pitch, dt = Math.max(0.004, Math.min(0.1, (t - f.t) / 1000));
-    const speed = Math.hypot(dy, dp) / dt;
-    if (Math.hypot(dy, dp) > 25 && !this.odd) { this.odd = true; return; } // brinco suelto del sensor
-    this.odd = false;
-    const k = 1 - Math.exp(-dt * (12 + speed * 1.2));
+    const speed = Math.hypot(dy, dp) / dt, k = 1 - Math.exp(-dt * (12 + speed * 1.2));
     f.yaw += dy * k; f.pitch += dp * k; f.t = t;
     this.hist.push({ yaw: f.yaw, pitch: f.pitch, t });
     while (this.hist.length > 1 && t - this.hist[0].t > 250) this.hist.shift();

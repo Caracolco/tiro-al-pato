@@ -1,5 +1,5 @@
 // Conexión pantalla <-> celular. Vía principal: WebRTC (PeerJS). Respaldo: MQTT por WebSocket.
-import { CONFIG } from './config.js?v=2612231451';
+import { CONFIG } from './config.js?v=2612231512';
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export function randomId(n = 10) {
@@ -20,14 +20,6 @@ function loadMqtt() {
     document.head.append(s);
   });
   return mqttLib;
-}
-// Canal aparte para la mira: sin orden ni reenvíos. En el canal normal, un dato perdido frena a todos los que vienen detrás.
-function fastChannel(conn, onData) {
-  try {
-    const ch = conn.peerConnection.createDataChannel('mira', { negotiated: true, id: 100, ordered: false, maxRetransmits: 0 });
-    if (onData) ch.onmessage = (e) => { const m = parse(e.data); if (m && typeof m === 'object') onData(m); };
-    return ch;
-  } catch { return null; }
 }
 const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 
@@ -55,16 +47,7 @@ export function createHost({ room, onMessage, onStatus, onRoom }) {
     });
     peer.on('connection', (conn) => {
       let cid = null;
-      const link = { kind: 'p2p', fast: false, send: (m) => { if (conn.open) conn.send(m); }, close: () => conn.close() };
-      conn.on('open', () => {
-        let ackAt = 0;
-        const ch = fastChannel(conn, (m) => {
-          const now = performance.now();
-          if (now - ackAt > 300 && ch.readyState === 'open') { ackAt = now; ch.send('{"t":"ok"}'); } // confirma que sí está llegando
-          if (cid && m.t === 'a') onMessage(cid, m, link);
-        });
-        link.fast = !!ch;
-      });
+      const link = { kind: 'p2p', send: (m) => { if (conn.open) conn.send(m); }, close: () => conn.close() };
       conn.on('data', (m) => {
         if (!m || typeof m !== 'object') return;
         if (m.t === 'hi' && typeof m.cid === 'string') cid = m.cid.slice(0, 24);
@@ -97,7 +80,7 @@ export function createHost({ room, onMessage, onStatus, onRoom }) {
 }
 
 /** Celular. Se reconecta solo. onState('connecting'|'online'|'lost'); onMessage(msg). */
-export function createClient({ room, cid, onMessage, onState, onPing }) {
+export function createClient({ room, cid, onMessage, onState }) {
   let active = null, attempt = 0, peer, relay, timers = [], lastSeen = 0;
   const later = (f, ms) => timers.push(setTimeout(f, ms));
   const cleanup = () => {
@@ -106,20 +89,11 @@ export function createClient({ room, cid, onMessage, onState, onPing }) {
     try { relay?.end(true); } catch {}
     peer = relay = active = null;
   };
-  // La conexión directa siempre le gana al servidor de respaldo, aunque llegue después.
-  function adopt(link) {
-    if (active === link) return true;
-    if (active?.direct) { active.send({ t: 'hi', cid }); return false; } // la pantalla se pasó al respaldo: que vuelva
-    active = link; onState('online', link.direct);
-    if (link.direct && relay) { const r = relay; relay = null; setTimeout(() => r.end(true), 500); }
-    return true;
-  }
+  const adopt = (link) => { if (!active) { active = link; onState('online'); } return active === link; };
   function receive(link, m) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'welcome' && !adopt(link)) return;
     if (active !== link && m.t !== 'full') return;
-    if (m.t === 'welcome') link.fastOk = !!m.fast;
-    if (m.t === 'pong' && m.k) onPing?.(Math.round(performance.now() - m.k), link.direct);
     lastSeen = Date.now(); onMessage(m);
   }
   function start() {
@@ -131,18 +105,8 @@ export function createClient({ room, cid, onMessage, onState, onPing }) {
       const p = (peer = newPeer());
       p.on('open', () => {
         const conn = p.connect(peerId(room), { reliable: true, serialization: 'json' });
-        let ch = null, okAt = -Infinity, probeAt = 0;
-        const link = {
-          direct: true, rate: 16, send: (m) => { if (conn.open) conn.send(m); },
-          aim(m) {
-            // El canal rápido solo se usa mientras la pantalla confirme que recibe; si no, va por el normal.
-            const now = performance.now(), open = link.fastOk && ch?.readyState === 'open', works = open && now - okAt < 1200;
-            if (works) { if (ch.bufferedAmount < 400) ch.send(JSON.stringify(m)); return; }
-            if (open && now - probeAt > 500) { probeAt = now; try { ch.send('{"t":"f"}'); } catch {} }
-            if (conn.open && !(conn.dataChannel?.bufferedAmount > 400)) conn.send(m); // no acumular posiciones viejas
-          },
-        };
-        conn.on('open', () => { ch = fastChannel(conn, (m) => { if (m.t === 'ok') okAt = performance.now(); }); conn.send(hello); });
+        const link = { rate: 16, send: (m) => { if (conn.open) conn.send(m); } };
+        conn.on('open', () => conn.send(hello));
         conn.on('data', (m) => mine === attempt && receive(link, m));
         conn.on('close', () => { if (mine === attempt && active === link) start(); });
       });
@@ -153,8 +117,7 @@ export function createClient({ room, cid, onMessage, onState, onPing }) {
       let lib; try { lib = await loadMqtt(); } catch { return; }
       if (active || mine !== attempt) return;
       const c = (relay = lib.connect(CONFIG.mqttUrl, { reconnectPeriod: 3000, connectTimeout: 8000 }));
-      const link = { rate: 40, send: (m) => c.publish(`${topic(room)}/up`, JSON.stringify({ c: cid, m })) };
-      link.aim = (m) => { if (c.connected && !(c.stream?.socket?.bufferedAmount > 1500)) link.send(m); };
+      const link = { rate: 45, send: (m) => c.publish(`${topic(room)}/up`, JSON.stringify({ c: cid, m })) };
       c.on('connect', () => c.subscribe(`${topic(room)}/down/${cid}`, () => { if (!active) link.send(hello); }));
       c.on('message', (_, raw) => mine === attempt && receive(link, parse(raw.toString())));
       c.on('error', () => {});
@@ -163,11 +126,11 @@ export function createClient({ room, cid, onMessage, onState, onPing }) {
   }
   setInterval(() => {
     if (!active) return;
-    if (Date.now() - lastSeen > 7000) start(); else active.send({ t: 'ping', k: performance.now() });
+    if (Date.now() - lastSeen > 7000) start(); else active.send({ t: 'ping' });
   }, 1500);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && active) { lastSeen = Date.now() - 4500; active.send({ t: 'ping' }); }
   });
   start();
-  return { send: (m) => active?.send(m), aim: (m) => active?.aim(m), get rate() { return active?.rate ?? 50; }, retry: start };
+  return { send: (m) => active?.send(m), get rate() { return active?.rate ?? 50; }, retry: start };
 }
