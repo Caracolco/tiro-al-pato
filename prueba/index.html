@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Prueba · Tiro al Pato: tu celular es la pistola</title>
-<meta name="description" content="Escanea el QR, apunta con el celular a la pantalla y tumba los patos.">
-<meta name="theme-color" content="#2459d6">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/pixelify-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=2612231522">
+<title>Tiro al Pollo · El Gallo de Radioacktiva</title>
+<meta name="description" content="Escanea el QR, apunta con el celular a la pantalla y tumba los pollos.">
+<meta name="theme-color" content="#fef153">
+<link rel="icon" href="img/radioacktiva-icono.png" type="image/png">
+<link rel="preload" href="fonts/bowlby.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=2612231550">
 </head>
 <body class="screen">
 <main id="stage" data-phase="lobby">
@@ -16,7 +16,8 @@
 
   <section id="lobby">
     <div class="lead">
-      <h1>Tiro al Pato</h1>
+      <img class="gallo-logo" src="img/logo-el-gallo.webp" alt="El Gallo" width="940" height="505">
+      <h1>Tiro al Pollo</h1>
       <ol>
         <li>Escanea el código con la cámara del celular.</li>
         <li>Apunta a esta pantalla como si fuera una pistola.</li>
@@ -25,7 +26,9 @@
       </ol>
       <button id="play" class="sign" data-target>JUGAR</button>
     </div>
+    <img class="mascota" src="img/el-gallo.webp" alt="" width="385" height="1095">
     <div class="board" id="board">
+      <img class="marca" src="img/radioacktiva-logo.png" alt="Radioacktiva" width="1024" height="348">
       <div id="qr" role="img" aria-label="Código QR para conectar el celular"></div>
       <p id="net" role="status">Abriendo la sala…</p>
     </div>
@@ -33,7 +36,7 @@
 
   <section id="banner" role="status" hidden><h2></h2><p></p></section>
   <section id="results" hidden>
-    <h2></h2><div id="table"></div>
+    <h2></h2><div class="panel"><img class="marca" src="img/radioacktiva-logo.png" alt="Radioacktiva" width="1024" height="348"><div id="table"></div></div>
     <button id="again" class="sign" data-target>OTRA VEZ</button>
   </section>
 
@@ -52,8 +55,8 @@
 </main>
 <p id="portrait">Esta es la pantalla del juego. Ábrela en un computador o un TV y escanea el código desde aquí con tu celular.</p>
 <noscript>El juego necesita JavaScript activado.</noscript>
-<script src="vendor/peerjs.min.js?v=2612231522"></script>
-<script src="vendor/qrcode.js?v=2612231522"></script>
-<script type="module" src="js/screen.js?v=2612231522"></script>
+<script src="vendor/peerjs.min.js?v=2612231550"></script>
+<script src="vendor/qrcode.js?v=2612231550"></script>
+<script type="module" src="js/screen.js?v=2612231550"></script>
 </body>
 </html>

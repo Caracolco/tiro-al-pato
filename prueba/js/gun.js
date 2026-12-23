@@ -1,6 +1,6 @@
-import { createClient, randomId } from './net.js?v=2612231522';
-import { Aimer, direction } from './aim.js?v=2612231522';
-import * as audio from './audio.js?v=2612231522';
+import { createClient, randomId } from './net.js?v=2612231550';
+import { Aimer, direction } from './aim.js?v=2612231550';
+import * as audio from './audio.js?v=2612231550';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 const room = location.hash.slice(1);
@@ -10,7 +10,7 @@ if (!cid) { cid = randomId(12); try { sessionStorage.setItem('pato-cid', cid); }
 const aimer = new Aimer();
 let mode = 'start';          // start | center | corner | recenter | aim | touch | dead
 let online = false, state = null, misses = 0, samples = 0, sentAt = 0, client;
-let sent = 0; const diag = { at: 0, samples: 0, sent: 0, got: 0 }; // lo que se ve abajo en el celular
+let holdUntil = 0; // al disparar la mira se queda quieta un instante: el toque mueve el celular
 const touch = { x: 0.5, y: 0.5 };
 
 const TEXT = {
@@ -27,7 +27,7 @@ function render(title, help) {
   if (mode === 'aim' || (mode === 'touch' && state && state.phase !== 'lobby')) {
     const p = state?.phase;
     t = p === 'play' ? (state.ammo ? 'Dispara' : 'Sin balas') : p === 'over' ? 'Fin' : p === 'lobby' ? '¡Listo!' : 'Recargando';
-    h = p === 'play' ? '' : p === 'over' ? 'Dispárale a OTRA VEZ para jugar de nuevo.' : p === 'lobby' ? 'Dispárale al cartel de JUGAR.' : 'Prepárate, ya vienen los patos.';
+    h = p === 'play' ? '' : p === 'over' ? 'Dispárale a OTRA VEZ para jugar de nuevo.' : p === 'lobby' ? 'Dispárale al cartel de JUGAR.' : 'Prepárate, ya vienen los pollos.';
   }
   $('title').textContent = title || t; $('help').textContent = help ?? h;
   $('center').hidden = mode !== 'aim';
@@ -51,11 +51,7 @@ else client = createClient({
     $('link').textContent = { connecting: 'Conectando con la pantalla…', online: 'Conectado', lost: 'No encuentro la pantalla. Revisa que siga abierta; vuelvo a intentar.' }[s];
     if (online) announce();
   },
-  onPing(ms, direct, got, quick) {
-    const now = performance.now(), s = (now - diag.at) / 1000, per = (a, b) => Math.max(0, Math.round((a - b) / s));
-    if (online) $('link').textContent = `${direct ? '' : 'Usa el mismo wifi del PC para que vaya fluida. '}Prueba 2 · ${direct ? `directa${quick ? ' rápida' : ''}` : 'por servidor'} ${ms} ms · sensor ${per(samples, diag.samples)}/s · envía ${per(sent, diag.sent)}/s · llega ${per(got, diag.got)}/s`;
-    Object.assign(diag, { at: now, samples, sent, got });
-  },
+  onPing(ms, direct) { if (online) $('link').textContent = direct ? `Conexión directa, ${ms} ms` : `Conexión lenta, ${ms} ms. Usa el mismo wifi del PC.`; },
   onMessage(m) {
     if (m.t === 'full') return $('link').textContent = 'La sala está llena (4 jugadores).';
     if (m.t !== 'st') return;
@@ -71,10 +67,10 @@ function onOrientation(e) {
   samples++;
   const now = performance.now(), d = direction(e.alpha, e.beta);
   aimer.feed(d.yaw, d.pitch, now);
-  if (mode === 'aim' && client && now - sentAt >= client.rate - 2) { sentAt = now; sendAim(aimer.point()); }
+  if (mode === 'aim' && client && now > holdUntil && now - sentAt >= client.rate - 2) { sentAt = now; sendAim(aimer.point()); }
 }
 const round = (v) => Math.round(v * 1e4) / 1e4;
-const sendAim = (p, t = 'a') => (sent++, t === 'a' ? client.aim : client.send)({ t, x: round(p.x), y: round(p.y), k: Math.round(performance.now()) });
+const sendAim = (p, t = 'a') => (t === 'a' ? client.aim : client.send)({ t, x: round(p.x), y: round(p.y), k: Math.round(performance.now()) });
 
 let starting = false;
 async function begin() {
@@ -113,7 +109,7 @@ function pull() {
     else render('Casi', 'Gira el celular hasta la diana de arriba a la izquierda y toca otra vez.');
   } else if (mode === 'aim' || mode === 'touch') {
     if (state?.phase === 'play' && state.ammo <= 0) { audio.sfx.empty(); navigator.vibrate?.(10); return; }
-    bang(); sendAim(mode === 'aim' ? aimer.point(s) : touch, 's');
+    holdUntil = performance.now() + 160; bang(); sendAim(mode === 'aim' ? aimer.point(s) : touch, 's');
   }
 }
 let finger = null;

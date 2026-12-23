@@ -1,19 +1,19 @@
-import { Game, H, PER_ROUND } from './game.js?v=2612231522';
-import { createHost, randomId } from './net.js?v=2612231522';
-import { MAX_PLAYERS, CORNER } from './config.js?v=2612231522';
-import { Track } from './track.js?v=2612231522';
-import * as audio from './audio.js?v=2612231522';
+import { Game, H, PER_ROUND } from './game.js?v=2612231550';
+import { createHost, randomId } from './net.js?v=2612231550';
+import { MAX_PLAYERS, CORNER } from './config.js?v=2612231550';
+import { Track } from './track.js?v=2612231550';
+import * as audio from './audio.js?v=2612231550';
 
 const $ = (id) => document.getElementById(id);
-const stage = $('stage'), COLORS = ['#d9263f', '#2459d6', '#0b7a4b', '#8a2fb8'];
+const stage = $('stage'), COLORS = ['#5d3eb0', '#c9156f', '#0b7a4b', '#b3203f'];
 const players = new Map(); // id -> jugador (se conserva el puntaje si se reconecta)
 let U = 1, SW = 0, SH = 0, muted = false;
 
 /* ---------- jugadores ---------- */
 const connected = () => [...players.values()].filter((p) => p.on);
 const ready = () => connected().filter((p) => !p.calib);
-const crosshair = (c) => `<svg viewBox="0 0 26 26" shape-rendering="crispEdges"><path fill="#1d1533" d="M11 0h4v9h-4zM11 17h4v9h-4zM0 11h9v4H0zM17 11h9v4h-9zM11 11h4v4h-4z"/><path fill="${c}" d="M12 1h2v7h-2zM12 18h2v7h-2zM1 12h7v2H1zM18 12h7v2h-7zM12 12h2v2h-2z"/></svg>`;
-const bullseye = (c) => `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="#1d1533"/><circle cx="20" cy="20" r="17" fill="#fff"/><circle cx="20" cy="20" r="12" fill="${c}"/><circle cx="20" cy="20" r="7" fill="#fff"/><circle cx="20" cy="20" r="3" fill="${c}"/></svg>`;
+const crosshair = (c) => `<svg viewBox="0 0 26 26" fill="none" stroke-linecap="round"><g stroke="#fff" stroke-width="5.4"><circle cx="13" cy="13" r="8"/><path d="M13 1.5v5M13 19.500v5M1.5 13h5M19.5 13h5"/></g><g stroke="${c}" stroke-width="2.8"><circle cx="13" cy="13" r="8"/><path d="M13 1.500v5M13 19.500v5M1.5 13h5M19.5 13h5"/></g><circle cx="13" cy="13" r="2.2" fill="${c}" stroke="#fff"/></svg>`;
+const bullseye = (c) => `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="#17102e"/><circle cx="20" cy="20" r="17" fill="#fff"/><circle cx="20" cy="20" r="12" fill="${c}"/><circle cx="20" cy="20" r="7" fill="#fff"/><circle cx="20" cy="20" r="3" fill="${c}"/></svg>`;
 
 function addPlayer(id, link) {
   let p = players.get(id);
@@ -70,7 +70,7 @@ function showResults() {
   $('results').querySelector('h2').textContent = record ? '¡Nuevo récord!' : list.length > 1 ? `Gana el jugador ${list[0].n + 1}` : 'Fin del juego';
   $('table').replaceChildren(...list.map((p) => {
     const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span');
-    b.textContent = `Jugador ${p.n + 1}`; b.style.setProperty('--c', p.color); s.textContent = `${p.hits} patos · ${p.score}`; d.append(b, s); return d;
+    b.textContent = `Jugador ${p.n + 1}`; b.style.setProperty('--c', p.color); s.textContent = `${p.hits} pollos · ${p.score}`; d.append(b, s); return d;
   }), Object.assign(document.createElement('div'), { textContent: `Récord en esta pantalla: ${best}` }));
   refresh();
 }
@@ -109,7 +109,7 @@ function refresh(hitter) {
     return c;
   }));
   $('ducks').replaceChildren(...(inGame ? Array.from({ length: PER_ROUND }, (_, i) => { const e = document.createElement('i'); e.className = `${game.log[i] || ''}${i === game.cfg.need ? ' need' : ''}`; return e; }) : []));
-  $('ducks').setAttribute('aria-label', inGame ? `${game.log.filter((s) => s === 'hit').length} de ${PER_ROUND} patos` : '');
+  $('ducks').setAttribute('aria-label', inGame ? `${game.log.filter((s) => s === 'hit').length} de ${PER_ROUND} pollos` : '');
   drawCalib(); updatePause(); updateNet();
   players.forEach((p) => p.on && tell(p, p === hitter ? { hit: 1 } : null));
 }
@@ -172,6 +172,10 @@ createHost({
     if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
     if (m.t === 'a') p.track.push(Number.isFinite(m.k) ? m.k : performance.now(), unit(m.x), unit(m.y), performance.now());
     if (m.t === 's' && !p.calib) {
+      // el tiro sale de donde se ve la mira, no de donde el dedo movió el celular
+      if (!p.el.hidden && game.phase === 'play' && p.track.q.length) return shoot(p, p.sx, p.sy);
+    }
+    if (m.t === 's' && !p.calib) {
       if (p.link && performance.now() - p.track.at > 500) p.track.push(Number.isFinite(m.k) ? m.k : performance.now(), unit(m.x), unit(m.y), performance.now()); // si la mira no llega, al menos sigue al disparo
       shoot(p, unit(m.x), unit(m.y));
     }
@@ -196,10 +200,10 @@ $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen(
 document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'; });
 
 function fit() {
-  const w = Math.round(Math.max(330, Math.min(480, (H * innerWidth) / innerHeight)));
+  const w = Math.round(Math.max(380, Math.min(480, (H * innerWidth) / innerHeight)));
   U = Math.min(innerWidth / w, innerHeight / H);
   SW = w * U; SH = H * U;
-  stage.style.setProperty('--w', w); stage.style.setProperty('--u', `${U}px`); game.resize(w);
+  stage.style.setProperty('--w', w); stage.style.setProperty('--u', `${U}px`); game.resize(w, Math.max(2, Math.min(4, Math.round(U * (devicePixelRatio || 1)))));
 }
 addEventListener('resize', fit); fit(); refresh();
 
@@ -210,7 +214,7 @@ function frame(now) {
   if (!paused) game.update(dt);
   game.draw();
   for (const p of players.values()) {
-    const s = p.link && p.track.sample(performance.now(), dt); if (s) { p.sx = s.x; p.sy = s.y; }
+    const s = p.link && p.track.sample(performance.now(), dt); if (s) { const a = game.assist(s.x, s.y), k = 1 - Math.exp(-dt * 14); p.ax = (p.ax || 0) + (a.x - s.x - (p.ax || 0)) * k; p.ay = (p.ay || 0) + (a.y - s.y - (p.ay || 0)) * k; p.sx = s.x + p.ax; p.sy = s.y + p.ay; }
     p.el.hidden = !p.on || !!p.calib || (p.id === 'mouse' && game.phase === 'over');
     p.el.style.transform = `translate3d(${(p.sx * SW).toFixed(2)}px, ${(p.sy * SH).toFixed(2)}px, 0)`;
   }

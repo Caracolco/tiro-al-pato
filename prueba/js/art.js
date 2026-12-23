@@ -1,135 +1,78 @@
-// Pixel art dibujado por código, sin antialias: formas -> cuadrícula -> contorno.
-const INK = '#1d1533';
-class Grid {
-  constructor(w, h) { this.w = w; this.h = h; this.p = new Array(w * h).fill(null); }
-  set(x, y, c) { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.p[y * this.w + x] = c; }
-  get(x, y) { return x < 0 || y < 0 || x >= this.w || y >= this.h ? null : this.p[y * this.w + x]; }
-  rect(x, y, w, h, c) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c); return this; }
-  ell(cx, cy, rx, ry, c, rot = 0) {
-    const s = Math.sin(rot), k = Math.cos(rot);
-    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
-      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, u = dx * k + dy * s, v = -dx * s + dy * k;
-      if ((u * u) / (rx * rx) + (v * v) / (ry * ry) <= 1) this.set(x, y, c);
-    }
-    return this;
-  }
-  poly(pts, c) {
-    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
-      let inside = false; const px = x + 0.5, py = y + 0.5;
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const [xi, yi] = pts[i], [xj, yj] = pts[j];
-        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
-      }
-      if (inside) this.set(x, y, c);
-    }
-    return this;
-  }
-  outline(c = INK) {
-    const add = [];
-    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++)
-      if (!this.get(x, y) && (this.get(x - 1, y) || this.get(x + 1, y) || this.get(x, y - 1) || this.get(x, y + 1))) add.push([x, y]);
-    add.forEach(([x, y]) => this.set(x, y, c));
-    return this;
-  }
-  canvas() {
-    const c = document.createElement('canvas'); c.width = this.w; c.height = this.h;
-    const g = c.getContext('2d');
-    this.p.forEach((v, i) => { if (v) { g.fillStyle = v; g.fillRect(i % this.w, Math.floor(i / this.w), 1, 1); } });
-    return c;
-  }
-}
-
+// Dibujos del juego: pollos con el trazo grueso de El Gallo, y el corral con sus colores.
+export const C = { ink: '#2b2729', yellow: '#fef153', sun: '#fbe22f', purple: '#5d3eb0', deep: '#35217a', night: '#17102e', pink: '#ff3ea5', red: '#c52c4f', skin: '#efd69c', beak: '#f06674', neon: '#93f581' };
+export const HORIZON = 146;
 export const DUCKS = {
-  comun:  { body: '#7a4a2b', dark: '#55301f', belly: '#f3e6c8', head: '#0f7a5a', wing: '#4bb3c9', tip: '#e9f7f2', pts: 500, speed: 1 },
-  rosado: { body: '#d83a78', dark: '#96205a', belly: '#ffd0dc', head: '#a3225f', wing: '#ff86ac', tip: '#fff0f4', pts: 1000, speed: 1.25 },
-  dorado: { body: '#f2b21b', dark: '#b06f10', belly: '#fff3b8', head: '#d98a0c', wing: '#ffe06a', tip: '#ffffff', pts: 2000, speed: 1.6 },
+  comun:  { body: '#ffffff', wing: '#e4dcf7', tail: C.purple, comb: C.red, pts: 500, speed: 1 },
+  rosado: { body: '#ff8fca', wing: '#ffc4e3', tail: C.red, comb: C.purple, pts: 1000, speed: 1.2 },
+  dorado: { body: C.neon, wing: '#d6ffcc', tail: C.pink, comb: C.pink, pts: 2000, speed: 1.45 }, // radiactivo
 };
-function duckGrid(c, frame) {
-  const g = new Grid(36, 32);
-  g.poly([[9, 15], [1, 11], [3, 16], [1, 19], [10, 20]], c.dark);            // cola
-  g.ell(16, 18, 9, 5.2, c.body, -0.12);
-  g.ell(17, 20.6, 7, 2.6, c.belly, -0.1);
-  g.poly([[21, 14], [26, 9], [29, 13], [24, 19]], c.head);                   // cuello
-  g.rect(23, 14, 3, 1, '#ffffff').rect(22, 15, 3, 1, '#ffffff');
-  g.ell(27.5, 10, 4, 3.8, c.head);
-  g.rect(31, 10, 4, 1, '#ffb52e').rect(31, 11, 4, 1, '#ff8a1f').rect(31, 12, 2, 1, '#ff8a1f');
-  if (frame === 'hit') { g.rect(27, 7, 4, 4, '#ffffff').rect(28, 8, 2, 2, INK); g.rect(32, 9, 3, 1, '#ffb52e').rect(31, 13, 3, 1, '#ff8a1f').rect(31, 11, 4, 2, null); }
-  else g.rect(28, 8, 2, 3, '#ffffff').rect(29, 9, 1, 2, INK);
-  if (frame === 0 || frame === 'hit') { g.poly([[12, 17], [6, 2], [12, 4], [20, 15]], c.wing).poly([[6, 2], [12, 4], [13, 7], [8, 7]], c.tip); }
-  if (frame === 1) { g.poly([[12, 14], [2, 12], [5, 17], [18, 19]], c.wing).poly([[2, 12], [6, 13], [7, 17], [5, 17]], c.tip); }
-  if (frame === 2) { g.poly([[11, 16], [7, 29], [13, 27], [19, 17]], c.wing).poly([[7, 29], [13, 27], [14, 24], [8, 25]], c.tip); }
-  return g.outline();
+/** Lienzo de w x h unidades del juego, pintado a k veces su tamaño. */
+function sheet(w, h, k, paint) {
+  const c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+  const g = c.getContext('2d'); g.scale(k, k); g.lineJoin = g.lineCap = 'round'; paint(g); c.lw = w; c.lh = h; return c;
 }
-function fallGrid(c) { // cabeza abajo
-  const src = duckGrid(c, 'hit'), g = new Grid(32, 36);
-  for (let y = 0; y < 32; y++) for (let x = 0; x < 36; x++) g.set(31 - y, x, src.get(x, y));
-  return g;
+const path = (g, d, fill, line = 1.7) => { const p = new Path2D(d); if (fill) { g.fillStyle = fill; g.fill(p); } if (line) { g.strokeStyle = C.ink; g.lineWidth = line; g.stroke(p); } };
+const PW = 48, PH = 46;
+function pollo(g, c, frame) { // mira a la derecha
+  const hit = frame === 'hit';
+  path(g, 'M12 27C3 28 1 22 3 19C6 18 10 21 13 24C6 19 6 12 10 11C14 12 16 18 17 23Z', c.tail);
+  path(g, 'M19 35L16 42M16 42L12.5 42.5M16 42L18.5 44M25 35L23 43M23 43L19.8 44M23 43L26 44.6', null, 1.8);
+  path(g, 'M27.5 9C24 6 25.5 1.5 28.5 2C30.5 2.5 31 5 31 6C31.5 3 34.5 1.5 36 3.5C37 5.5 35.5 8 34.5 9.5Z', c.comb, 1.5);
+  path(g, 'M27 8.5L37 8L36.2 27C35.5 34 28 37 21.5 36.5C14 36 10.5 31 11.5 26C16 27.5 24 25.5 26 19Z', c.body);
+  path(g, 'M36.5 18.5C39.5 19.5 39.8 25 37.6 26.2C35.2 26 34.5 22 34.8 18.5Z', c.comb, 1.4);
+  path(g, hit ? 'M35 12L46 9.5L38.5 14.5L45 19.5L35 18Z' : 'M35 12.5C38 11.8 42 14 46.5 15.2C42 17.6 38 18.6 35 17.6Z', C.beak, 1.5);
+  if (!hit) path(g, 'M36 15.4L42.5 15.4', null, 0.9);
+  g.fillStyle = c.body === C.neon ? '#ffffff' : C.neon; g.beginPath(); g.ellipse(31.6, 13.6, 3.3, 2.7, 0, 0, 7); g.fill();
+  if (hit) path(g, 'M29.8 11.8L33.2 15.4M33.2 11.8L29.8 15.4', null, 1.5);
+  else { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(32, 13.4, 1.9, 2, 0, 0, 7); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 1; g.stroke(); g.fillStyle = C.ink; g.beginPath(); g.arc(32.5, 13.5, 0.95, 0, 7); g.fill(); }
+  const wing = { 0: 'M15 27C8 21 5 11 8 4C12 5 13 8 14 10C15 8 18 8 19 11C21 11 24 18 24 27C22 30 17 30 15 27Z', 1: 'M23 26C15 21 6 21 1 26C3 29 6 29 8 28.5C7 31 10 33 12.5 31.5C15 34 22 32 24 28Z', 2: 'M15 26C11 31 9 38 12 44C15 43 16.5 41 17 39.5C18.5 41 21 40 21.5 37.5C24 36 25 31 24 26C21 23 17 23 15 26Z' }[hit ? 0 : frame];
+  path(g, wing, c.wing);
 }
-function dogGrid(mood) { // sabueso asomado entre el pasto
-  const g = new Grid(56, 46), A = '#b5682c', B = '#6b3518', C = '#f6e3c0', R = '#d8322f';
-  g.ell(28, 46, 15, 13, A).ell(28, 47, 8, 11, C);                              // pecho
-  g.rect(18, 33, 20, 3, R).rect(27, 35, 3, 3, '#ffd23e');                      // collar
-  g.ell(28, 17, 12, 12, A).ell(28, 9, 8, 4, A);                                // cabeza
-  g.poly([[18, 8], [11, 12], [8, 26], [13, 31], [18, 25]], B).poly([[38, 8], [45, 12], [48, 26], [43, 31], [38, 25]], B); // orejas
-  g.poly([[26, 5], [30, 5], [31, 18], [25, 18]], C);
-  g.ell(28, 25, 10, 7.5, C).ell(28, 19.5, 4, 2.6, INK).rect(26, 18, 2, 1, '#ffffff');
-  if (mood === 'laugh') {
-    [[20, 13], [31, 13]].forEach(([x, y]) => g.rect(x + 1, y, 3, 1, INK).rect(x, y + 1, 1, 1, INK).rect(x + 4, y + 1, 1, 1, INK));
-    g.poly([[20, 24], [36, 24], [33, 32], [23, 32]], INK).rect(22, 24, 12, 2, '#ffffff').ell(28, 31, 4, 2.5, '#ef5a6f');
-    g.ell(20, 39, 4.5, 3.5, A).ell(36, 39, 4.5, 3.5, A);
-  } else {
-    [[21, 11], [31, 11]].forEach(([x, y]) => g.rect(x, y, 4, 5, '#ffffff').rect(x + 1, y + 2, 2, 3, INK));
-    g.rect(28, 22, 1, 4, INK).rect(23, 27, 10, 1, INK).rect(22, 26, 1, 1, INK).rect(33, 26, 1, 1, INK);
-  }
-  return g.outline();
-}
-export function buildSprites() {
+export function buildSprites(k) {
   const ducks = {};
-  for (const [k, c] of Object.entries(DUCKS)) ducks[k] = { fly: [0, 1, 2, 1].map((f) => duckGrid(c, f).canvas()), hit: duckGrid(c, 'hit').canvas(), fall: fallGrid(c).canvas() };
-  return { ducks, dog: { laugh: dogGrid('laugh').canvas(), proud: dogGrid('proud').canvas() } };
+  for (const [n, c] of Object.entries(DUCKS)) {
+    const one = (f) => sheet(PW, PH, k, (g) => pollo(g, c, f));
+    ducks[n] = { fly: [0, 1, 2, 1].map(one), hit: one('hit'), fall: sheet(PH, PW, k, (g) => { g.translate(PH, 0); g.rotate(Math.PI / 2); pollo(g, c, 'hit'); }) };
+  }
+  return { ducks };
 }
-
 /** Cambia los dibujos por imágenes propias: ver SKIN en config.js. */
 export function applySkin(sprites, skin) {
-  for (const [path, src] of Object.entries(skin || {})) {
-    const keys = path.split('.'), last = keys.pop(), at = keys.reduce((o, k) => o?.[k], sprites);
-    if (!at?.[last]) { console.warn('SKIN: no existe', path); continue; }
-    const im = new Image(); im.onload = () => { at[last] = im; }; im.src = src;
+  for (const [key, src] of Object.entries(skin || {})) {
+    const keys = key.split('.'), last = keys.pop(), at = keys.reduce((o, i) => o?.[i], sprites);
+    if (!at?.[last]) { console.warn('SKIN: no existe', key); continue; }
+    const im = new Image(), old = at[last]; im.onload = () => { im.lw = old.lw; im.lh = old.lh; at[last] = im; }; im.src = src;
   }
 }
 
-export const HORIZON = 146;
 function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
-
-/** Campo de caza. Devuelve capas ya pintadas para ancho w. */
-export function buildScene(w, h) {
-  const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
-  const [back, g] = mk(), [front, f] = mk(), r = rng(77);
-  const dot = (c, x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(ww), Math.round(hh)); };
-  const disc = (c, cx, cy, R, col) => { for (let y = -R; y <= R; y++) { const k = Math.round(Math.sqrt(R * R - y * y)); dot(c, cx - k, cy + y, k * 2, 1, col); } };
-  dot(g, 0, 0, w, h, '#5fb8ff');
-  const cloud = (x, y, s) => { [[0, 0, 7], [10, -4, 9], [22, -1, 8], [32, 2, 5]].forEach(([a, b, R]) => disc(g, x + a * s, y + b * s, Math.round(R * s), '#ffffff')); dot(g, x - 7 * s, y + 3 * s, 45 * s, 5 * s, '#ffffff'); dot(g, x - 4 * s, y + 6 * s, 38 * s, 2, '#c6e6ff'); };
-  cloud(w * 0.33, 44, 0.8); cloud(w * 0.63, 28, 1); cloud(w * 0.86, 62, 0.65);
-  for (let x = 0; x < w; x++) { const y = 15 + Math.sin(x / 31) * 7 + Math.sin(x / 13) * 2; dot(g, x, HORIZON - y, 1, y + 30, '#3f9d6b'); dot(g, x, HORIZON - y, 1, 2, '#6cc487'); }
-  // follaje: discos con hojas claras arriba y oscuras abajo
-  const leaves = (blobs) => {
-    blobs.forEach(([x, y, R]) => disc(g, x, y, R + 1, '#0d3b2a'));
-    blobs.forEach(([x, y, R]) => disc(g, x, y, R, '#1c7a3a'));
-    blobs.forEach(([x, y, R]) => { for (let i = 0; i < R * 5; i++) { const a = r() * 6.283, q = Math.sqrt(r()) * (R - 2), lx = x + Math.cos(a) * q, ly = y + Math.sin(a) * q; const up = Math.sin(a) * q < R * 0.1; dot(g, lx, ly, 3, 1, up ? '#5cc244' : '#12562f'); dot(g, lx + 1, ly - 1, 1, 1, up ? '#8fe05a' : '#12562f'); } });
-  };
-  // árbol
-  const tx = w * 0.13;
-  for (let y = 66; y < HORIZON + 8; y++) { const k = 4 + Math.max(0, y - 130) * 0.25; dot(g, tx - k - 1, y, k * 2 + 2, 1, '#3a1d12'); dot(g, tx - k, y, k * 2, 1, '#8a4b22'); dot(g, tx - k, y, 2, 1, '#c07a3a'); if (y % 7 < 3) dot(g, tx + 1, y, 1, 1, '#5c2f16'); }
-  for (let i = 0; i < 22; i++) { dot(g, tx + 3 + i, 96 - i * 0.8, 2, 4, '#3a1d12'); dot(g, tx + 3 + i, 97 - i * 0.8, 2, 2, '#8a4b22'); }
-  leaves([[tx - 20, 62, 15], [tx + 18, 60, 16], [tx, 44, 19], [tx - 9, 66, 14], [tx + 8, 70, 11], [tx + 30, 78, 9]]);
-  // arbusto
-  const bx = w * 0.88; leaves([[bx - 16, HORIZON - 6, 13], [bx + 16, HORIZON - 5, 14], [bx, HORIZON - 15, 16]]);
-  // suelo y pasto alto: tapa la salida de los patos y al perro
-  dot(f, 0, HORIZON + 26, w, h, '#a8652b');
-  for (let i = 0; i < w * 1.2; i++) dot(f, r() * w, HORIZON + 34 + r() * 30, 2 + r() * 3, 1, r() > 0.5 ? '#c98644' : '#7f4419');
-  const row = (base, H, cols, step) => { for (let x = -2; x < w + 2; x += step) { const hh = H * (0.6 + r() * 0.5), lean = (r() - 0.5) * 5, c = cols[Math.floor(r() * cols.length)]; for (let y = 0; y < hh; y++) dot(f, x + lean * (y / hh) ** 2, base - y, y < hh * 0.55 ? 3 : y < hh * 0.85 ? 2 : 1, 1, c); } };
-  row(HORIZON + 26, 27, ['#14602f', '#1c7a3a'], 2);
-  row(HORIZON + 30, 21, ['#2f9e3c', '#1c7a3a', '#49b83f'], 2);
-  row(HORIZON + 33, 12, ['#8fe05a', '#49b83f', '#5cc244'], 3);
+/** Corral al amanecer. Capas ya pintadas: fondo y pasto de adelante. */
+export function buildScene(w, h, k) {
+  const r = rng(77);
+  const back = sheet(w, h, k, (g) => {
+    g.fillStyle = C.yellow; g.fillRect(0, 0, w, h);
+    const sx = w * 0.5, sy = HORIZON - 4; // sol con rayos
+    g.fillStyle = C.sun; for (let i = 0; i < 18; i++) { const a = Math.PI + (i * Math.PI) / 17.5, b = a + Math.PI / 36; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(a) * 500, sy + Math.sin(a) * 500); g.lineTo(sx + Math.cos(b) * 500, sy + Math.sin(b) * 500); g.fill(); }
+    const hill = (y, a, f, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 4) g.lineTo(x, y - Math.sin(x / f + a) * 7 - Math.sin(x / (f * 0.43)) * 3); g.lineTo(w, h); g.fill(); };
+    hill(HORIZON - 14, 1, 38, '#c9a8e8');
+    // antena de la emisora
+    const ax = w * 0.86, ay = HORIZON + 4; g.strokeStyle = C.purple; g.lineWidth = 2.2;
+    g.beginPath(); g.moveTo(ax - 13, ay); g.lineTo(ax, 58); g.lineTo(ax + 13, ay); for (let i = 0; i < 5; i++) { const y0 = ay - i * 18, y1 = y0 - 18, q = (y) => (13 * (y - 58)) / (ay - 58); g.moveTo(ax - q(y0), y0); g.lineTo(ax + q(y1), y1); g.moveTo(ax + q(y0), y0); g.lineTo(ax - q(y1), y1); } g.stroke();
+    g.fillStyle = C.pink; g.beginPath(); g.arc(ax, 55, 4, 0, 7); g.fill(); g.strokeStyle = C.pink; g.lineWidth = 2.4;
+    for (const R of [11, 18]) for (const s of [0, Math.PI]) { g.beginPath(); g.arc(ax, 55, R, s - 0.7, s + 0.7); g.stroke(); }
+    // gallinero
+    const gx = w * 0.13, gy = HORIZON + 6; path(g, `M${gx - 27} ${gy}V${gy - 34}H${gx + 27}V${gy}Z`, C.pink, 2.2); path(g, `M${gx - 34} ${gy - 31}L${gx} ${gy - 60}L${gx + 34} ${gy - 31}Z`, C.purple, 2.2);
+    path(g, `M${gx - 9} ${gy}V${gy - 16}A9 9 0 0 1 ${gx + 9} ${gy - 16}V${gy}Z`, C.night, 2.2); path(g, `M${gx} ${gy - 48}m-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0`, C.yellow, 2);
+    hill(HORIZON + 4, 3, 52, C.purple);
+    for (let x = 4; x < w; x += 19) path(g, `M${x} ${HORIZON + 26}V${HORIZON - 3}L${x + 4} ${HORIZON - 8}L${x + 8} ${HORIZON - 3}V${HORIZON + 26}Z`, '#ffffff', 1.6); // cerca
+    path(g, `M0 ${HORIZON + 5}H${w}V${HORIZON + 10}H0Z`, '#ffffff', 1.6);
+  });
+  const front = sheet(w, h, k, (g) => {
+    g.fillStyle = C.deep; g.fillRect(0, HORIZON + 26, w, h);
+    const row = (base, H, col, step) => { for (let x = -4; x < w + 4; x += step) { const hh = H * (0.65 + r() * 0.5), lean = (r() - 0.5) * 7; path(g, `M${x} ${base}Q${x + 1} ${base - hh * 0.6} ${x + 3 + lean} ${base - hh}Q${x + 7} ${base - hh * 0.5} ${x + 8} ${base}Z`, col, 1.2); } };
+    row(HORIZON + 30, 26, C.purple, 6); row(HORIZON + 34, 17, '#7a57d6', 7); row(HORIZON + 38, 9, C.neon, 9);
+    g.fillStyle = C.deep; g.fillRect(0, HORIZON + 37, w, h);
+    for (let i = 0; i < w / 9; i++) { g.fillStyle = r() > 0.5 ? C.yellow : C.pink; g.save(); g.translate(r() * w, HORIZON + 41 + r() * 6); g.rotate(r() * 3); g.fillRect(0, 0, 3, 1.2); g.restore(); }
+  });
   return { back, front };
 }

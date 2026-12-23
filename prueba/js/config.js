@@ -11,6 +11,6 @@ export const MAX_PLAYERS = 4;
 // Dónde aparece la diana de la esquina (fracción de la pantalla). La usan pantalla y celular.
 export const CORNER = { x: 0.12, y: 0.16 };
 // Imágenes propias en lugar de los dibujos incluidos (PNG transparente, mirando a la derecha). Ejemplo:
-//   'ducks.comun.fly.0': 'img/pato-1.png', 'ducks.comun.hit': 'img/pato-golpe.png', 'dog.laugh': 'img/perro-risa.png'
-// Tamaños de referencia: pato 36x32, pato cayendo 32x36, perro 56x46.
+//   'ducks.comun.fly.0': 'img/pollo-1.png', 'ducks.comun.hit': 'img/pollo-golpe.png'
+// Proporciones: pollo 48x46, pollo cayendo 46x48. La mascota es img/el-gallo.webp.
 export const SKIN = {};
