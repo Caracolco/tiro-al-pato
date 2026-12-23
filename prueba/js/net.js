@@ -1,5 +1,5 @@
 // Conexión pantalla <-> celular. Vía principal: WebRTC (PeerJS). Respaldo: MQTT por WebSocket.
-import { CONFIG } from './config.js?v=2612231550';
+import { CONFIG } from './config.js?v=2612231552';
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export function randomId(n = 10) {

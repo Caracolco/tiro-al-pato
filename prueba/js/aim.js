@@ -1,6 +1,11 @@
 // Orientación del celular -> punto en la pantalla (0..1).
-import { CORNER } from './config.js?v=2612231550';
-const DEAD = 0.12; // grados
+import { CORNER } from './config.js?v=2612231552';
+// gain: cuánto recorre la mira. base y extra: qué tan rápido responde. dead: movimiento mínimo, en grados.
+export const LEVELS = {
+  firme: { name: 'Firme', gain: 0.7, base: 0.6, extra: 0.11, dead: 0.2 },
+  normal: { name: 'Normal', gain: 1, base: 0.9, extra: 0.16, dead: 0.12 },
+  rapida: { name: 'Rápida', gain: 1.3, base: 1.5, extra: 0.28, dead: 0.06 },
+};
 const RAD = Math.PI / 180;
 
 /** Dirección a la que apunta el borde superior del celular. No depende de cómo se gire la muñeca. */
@@ -11,7 +16,7 @@ export function direction(alpha, beta) {
 export const delta = (a, b) => ((a - b + 540) % 360) - 180;
 
 export class Aimer {
-  constructor() { this.zero = null; this.kx = DEFAULT.kx; this.ky = DEFAULT.ky; this.f = null; this.hist = []; this.held = 0; }
+  constructor() { this.zero = null; this.kx = DEFAULT.kx; this.ky = DEFAULT.ky; this.f = null; this.hist = []; this.level = LEVELS.normal; }
   /** Quita el temblor de la mano: quieto o lento suaviza mucho; en un giro rápido casi no frena. */
   feed(yaw, pitch, t) {
     if (!this.f) { this.f = { yaw, pitch, t }; this.raw = { yaw, pitch }; this.v = { y: 0, p: 0 }; this.s = { yaw, pitch }; }
@@ -22,10 +27,10 @@ export class Aimer {
     // velocidad promediada: el temblor va y viene y se cancela; un giro de verdad no
     v.y += (delta(yaw, raw.yaw) / dt - v.y) * low(1.6); v.p += ((pitch - raw.pitch) / dt - v.p) * low(1.6);
     raw.yaw = yaw; raw.pitch = pitch;
-    const speed = Math.hypot(v.y, v.p), a = low(0.9 + speed * 0.16);
+    const speed = Math.hypot(v.y, v.p), a = low(this.level.base + speed * this.level.extra);
     s.yaw += delta(yaw, s.yaw) * a; s.pitch += (pitch - s.pitch) * a;
     // zona muerta: los movimientos mínimos no mueven la mira
-    const dy = delta(s.yaw, f.yaw), dp = s.pitch - f.pitch, d = Math.hypot(dy, dp), k = d > DEAD ? (d - DEAD) / d : 0;
+    const dy = delta(s.yaw, f.yaw), dp = s.pitch - f.pitch, d = Math.hypot(dy, dp), { dead } = this.level, k = d > dead ? (d - dead) / d : 0;
     f.yaw += dy * k; f.pitch += dp * k; f.t = t;
     this.hist.push({ yaw: f.yaw, pitch: f.pitch, t });
     while (this.hist.length > 1 && t - this.hist[0].t > 250) this.hist.shift();
@@ -38,7 +43,7 @@ export class Aimer {
   }
   point(s = this.f) {
     if (!this.zero || !s) return { x: 0.5, y: 0.5 };
-    return { x: 0.5 + this.kx * delta(s.yaw, this.zero.yaw), y: 0.5 + this.ky * (s.pitch - this.zero.pitch) };
+    return { x: 0.5 + this.level.gain * this.kx * delta(s.yaw, this.zero.yaw), y: 0.5 + this.level.gain * this.ky * (s.pitch - this.zero.pitch) };
   }
   setCenter(s) { this.zero = { yaw: s.yaw, pitch: s.pitch }; }
   /** Segunda diana: mide cuánto hay que girar para llegar a la esquina. */

@@ -1,6 +1,6 @@
-import { createClient, randomId } from './net.js?v=2612231550';
-import { Aimer, direction } from './aim.js?v=2612231550';
-import * as audio from './audio.js?v=2612231550';
+import { createClient, randomId } from './net.js?v=2612231552';
+import { Aimer, LEVELS, direction } from './aim.js?v=2612231552';
+import * as audio from './audio.js?v=2612231552';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 const room = location.hash.slice(1);
@@ -30,7 +30,7 @@ function render(title, help) {
     h = p === 'play' ? '' : p === 'over' ? 'Dispárale a OTRA VEZ para jugar de nuevo.' : p === 'lobby' ? 'Dispárale al cartel de JUGAR.' : 'Prepárate, ya vienen los pollos.';
   }
   $('title').textContent = title || t; $('help').textContent = help ?? h;
-  $('center').hidden = mode !== 'aim';
+  $('center').hidden = $('level').hidden = mode !== 'aim';
   if (state) {
     body.style.setProperty('--c', state.color); $('who').textContent = `Jugador ${state.n}`; $('score').textContent = `${state.score} puntos`;
     const show = state.phase === 'play' && (mode === 'aim' || mode === 'touch');
@@ -136,6 +136,10 @@ const release = (fire) => (e) => {
 trigger.addEventListener('pointerup', release(true));
 trigger.addEventListener('pointercancel', release(false));
 trigger.addEventListener('click', () => { if (mode === 'start') { audio.unlock(); begin(); } }); // el permiso de iOS necesita un click
+let level; try { level = localStorage.getItem('pollo-mira'); } catch {}
+function setLevel(k) { level = Object.hasOwn(LEVELS, k || '') ? k : 'normal'; aimer.level = LEVELS[level]; $('level').textContent = `Mira: ${LEVELS[level].name}`; try { localStorage.setItem('pollo-mira', level); } catch {} }
+setLevel(level);
+$('level').addEventListener('click', () => { const k = Object.keys(LEVELS); setLevel(k[(k.indexOf(level) + 1) % k.length]); navigator.vibrate?.(15); });
 $('center').addEventListener('click', () => go('recenter'));
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('gesturestart', (e) => e.preventDefault());

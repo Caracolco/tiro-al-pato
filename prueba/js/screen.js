@@ -1,8 +1,8 @@
-import { Game, H, PER_ROUND } from './game.js?v=2612231550';
-import { createHost, randomId } from './net.js?v=2612231550';
-import { MAX_PLAYERS, CORNER } from './config.js?v=2612231550';
-import { Track } from './track.js?v=2612231550';
-import * as audio from './audio.js?v=2612231550';
+import { Game, H, PER_ROUND } from './game.js?v=2612231552';
+import { createHost, randomId } from './net.js?v=2612231552';
+import { MAX_PLAYERS, CORNER } from './config.js?v=2612231552';
+import { Track } from './track.js?v=2612231552';
+import * as audio from './audio.js?v=2612231552';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), COLORS = ['#5d3eb0', '#c9156f', '#0b7a4b', '#b3203f'];
