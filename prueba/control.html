@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Prueba · Pistola · Tiro al Pato</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1d1533">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/pixelify-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=2612231517">
+</head>
+<body class="gun" data-mode="start">
+<header>
+  <p id="who">Pistola</p>
+  <p id="score"></p>
+</header>
+<button id="trigger" type="button">
+  <span id="title">Cargar pistola</span>
+  <span id="help">Toca para activar los sensores de movimiento.</span>
+  <span id="shells" aria-hidden="true"></span>
+</button>
+<footer>
+  <p id="link" role="status">Conectando con la pantalla…</p>
+  <button id="center" type="button" hidden>Centrar mira</button>
+</footer>
+<script src="vendor/peerjs.min.js?v=2612231517"></script>
+<script type="module" src="js/gun.js?v=2612231517"></script>
+</body>
+</html>
