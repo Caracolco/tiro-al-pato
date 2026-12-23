@@ -1,12 +1,13 @@
 import { Game, H, PER_ROUND } from './game.js';
 import { createHost, randomId } from './net.js';
 import { MAX_PLAYERS, CORNER } from './config.js';
+import { Track } from './track.js';
 import * as audio from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), COLORS = ['#d9263f', '#2459d6', '#0b7a4b', '#8a2fb8'];
 const players = new Map(); // id -> jugador (se conserva el puntaje si se reconecta)
-let U = 1, muted = false;
+let U = 1, SW = 0, SH = 0, muted = false;
 
 /* ---------- jugadores ---------- */
 const connected = () => [...players.values()].filter((p) => p.on);
@@ -26,9 +27,10 @@ function addPlayer(id, link) {
     }
     const el = document.createElement('div');
     el.className = 'aim'; el.innerHTML = crosshair(COLORS[n]); $('aims').append(el);
-    p = { id, n, color: COLORS[n], score: 0, hits: 0, ammo: game.phase === 'play' ? game.shells : 0, x: 0.5, y: 0.5, sx: 0.5, sy: 0.5, el, calib: null };
+    p = { id, n, color: COLORS[n], score: 0, hits: 0, ammo: game.phase === 'play' ? game.shells : 0, x: 0.5, y: 0.5, sx: 0.5, sy: 0.5, el, calib: null, track: new Track() };
     players.set(id, p);
   }
+  if (p.link !== link) p.track.reset();
   p.link = link; p.on = true; p.seen = performance.now();
   return p;
 }
@@ -75,7 +77,7 @@ function showResults() {
 $('play').onclick = $('again').onclick = startGame;
 
 function shoot(p, x, y) {
-  p.x = p.sx = x; p.y = p.sy = y;
+  if (!p.link) { p.x = p.sx = x; p.y = p.sy = y; } // la mira del celular no brinca al disparar
   p.el.classList.remove('kick'); void p.el.offsetWidth; p.el.classList.add('kick');
   // carteles que también son blancos
   const r = stage.getBoundingClientRect(), px = r.left + x * r.width, py = r.top + y * r.height;
@@ -154,15 +156,15 @@ createHost({
     if (m.t === 'hi') {
       p = addPlayer(id, link);
       if (!p) return link.send({ t: 'full' });
-      link.send({ t: 'welcome' }); audio.sfx.ready(); return refresh();
+      link.send({ t: 'welcome', fast: !!link.fast }); audio.sfx.ready(); return refresh();
     }
     if (!p || p.link !== link) return;
     p.seen = performance.now();
     if (!p.on) { p.on = true; refresh(); }
-    if (m.t === 'ping') return link.send({ t: 'pong' });
+    if (m.t === 'ping') return link.send({ t: 'pong', k: m.k });
     if (m.t === 'c') { p.calib = ['center', 'corner'].includes(m.step) ? m.step : null; if (!p.calib) audio.sfx.ready(); return refresh(); }
     if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
-    if (m.t === 'a') { p.x = unit(m.x); p.y = unit(m.y); }
+    if (m.t === 'a') p.track.push(Number.isFinite(m.k) ? m.k : performance.now(), unit(m.x), unit(m.y), performance.now());
     if (m.t === 's' && !p.calib) shoot(p, unit(m.x), unit(m.y));
   },
 });
@@ -187,6 +189,7 @@ document.addEventListener('fullscreenchange', () => { $('full').textContent = do
 function fit() {
   const w = Math.round(Math.max(330, Math.min(480, (H * innerWidth) / innerHeight)));
   U = Math.min(innerWidth / w, innerHeight / H);
+  SW = w * U; SH = H * U;
   stage.style.setProperty('--w', w); stage.style.setProperty('--u', `${U}px`); game.resize(w);
 }
 addEventListener('resize', fit); fit(); refresh();
@@ -197,11 +200,10 @@ function frame(now) {
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
   if (!paused) game.update(dt);
   game.draw();
-  const k = 1 - Math.exp(-dt * 28), w = stage.clientWidth, h = stage.clientHeight;
   for (const p of players.values()) {
-    p.sx += (p.x - p.sx) * k; p.sy += (p.y - p.sy) * k;
+    const s = p.link && p.track.sample(performance.now(), dt); if (s) { p.sx = s.x; p.sy = s.y; }
     p.el.hidden = !p.on || !!p.calib || (p.id === 'mouse' && game.phase === 'over');
-    p.el.style.transform = `translate(${p.sx * w}px, ${p.sy * h}px)`;
+    p.el.style.transform = `translate3d(${(p.sx * SW).toFixed(2)}px, ${(p.sy * SH).toFixed(2)}px, 0)`;
   }
   requestAnimationFrame(frame);
 }

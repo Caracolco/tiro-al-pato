@@ -50,6 +50,7 @@ else client = createClient({
     $('link').textContent = { connecting: 'Conectando con la pantalla…', online: 'Conectado', lost: 'No encuentro la pantalla. Revisa que siga abierta; vuelvo a intentar.' }[s];
     if (online) announce();
   },
+  onPing(ms, direct) { if (online) $('link').textContent = `${direct ? 'Conexión directa' : 'Conexión por servidor, más lenta'} · ${ms} ms`; },
   onMessage(m) {
     if (m.t === 'full') return $('link').textContent = 'La sala está llena (4 jugadores).';
     if (m.t !== 'st') return;
@@ -68,7 +69,7 @@ function onOrientation(e) {
   if (mode === 'aim' && client && now - sentAt >= client.rate - 2) { sentAt = now; sendAim(aimer.point()); }
 }
 const round = (v) => Math.round(v * 1e4) / 1e4;
-const sendAim = (p, t = 'a') => client.send({ t, x: round(p.x), y: round(p.y) });
+const sendAim = (p, t = 'a') => (t === 'a' ? client.aim : client.send)({ t, x: round(p.x), y: round(p.y), k: Math.round(performance.now()) });
 
 let starting = false;
 async function begin() {

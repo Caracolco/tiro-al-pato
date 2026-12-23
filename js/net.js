@@ -21,6 +21,14 @@ function loadMqtt() {
   });
   return mqttLib;
 }
+// Canal aparte para la mira: sin orden ni reenvíos. En el canal normal, un dato perdido frena a todos los que vienen detrás.
+function fastChannel(conn, onData) {
+  try {
+    const ch = conn.peerConnection.createDataChannel('mira', { negotiated: true, id: 100, ordered: false, maxRetransmits: 0 });
+    if (onData) ch.onmessage = (e) => { const m = parse(e.data); if (m && typeof m === 'object') onData(m); };
+    return ch;
+  } catch { return null; }
+}
 const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 
 /** Pantalla. onMessage(cid, msg, link); onStatus({peer, relay}); onRoom(room) si hay que cambiar de sala. */
@@ -47,7 +55,8 @@ export function createHost({ room, onMessage, onStatus, onRoom }) {
     });
     peer.on('connection', (conn) => {
       let cid = null;
-      const link = { kind: 'p2p', send: (m) => { if (conn.open) conn.send(m); }, close: () => conn.close() };
+      const link = { kind: 'p2p', fast: false, send: (m) => { if (conn.open) conn.send(m); }, close: () => conn.close() };
+      conn.on('open', () => { link.fast = !!fastChannel(conn, (m) => { if (cid && m.t === 'a') onMessage(cid, m, link); }); });
       conn.on('data', (m) => {
         if (!m || typeof m !== 'object') return;
         if (m.t === 'hi' && typeof m.cid === 'string') cid = m.cid.slice(0, 24);
@@ -80,7 +89,7 @@ export function createHost({ room, onMessage, onStatus, onRoom }) {
 }
 
 /** Celular. Se reconecta solo. onState('connecting'|'online'|'lost'); onMessage(msg). */
-export function createClient({ room, cid, onMessage, onState }) {
+export function createClient({ room, cid, onMessage, onState, onPing }) {
   let active = null, attempt = 0, peer, relay, timers = [], lastSeen = 0;
   const later = (f, ms) => timers.push(setTimeout(f, ms));
   const cleanup = () => {
@@ -89,11 +98,20 @@ export function createClient({ room, cid, onMessage, onState }) {
     try { relay?.end(true); } catch {}
     peer = relay = active = null;
   };
-  const adopt = (link) => { if (!active) { active = link; onState('online'); } return active === link; };
+  // La conexión directa siempre le gana al servidor de respaldo, aunque llegue después.
+  function adopt(link) {
+    if (active === link) return true;
+    if (active?.direct) { active.send({ t: 'hi', cid }); return false; } // la pantalla se pasó al respaldo: que vuelva
+    active = link; onState('online', link.direct);
+    if (link.direct && relay) { const r = relay; relay = null; setTimeout(() => r.end(true), 500); }
+    return true;
+  }
   function receive(link, m) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'welcome' && !adopt(link)) return;
     if (active !== link && m.t !== 'full') return;
+    if (m.t === 'welcome') link.fastOk = !!m.fast;
+    if (m.t === 'pong' && m.k) onPing?.(Math.round(performance.now() - m.k), link.direct);
     lastSeen = Date.now(); onMessage(m);
   }
   function start() {
@@ -105,8 +123,15 @@ export function createClient({ room, cid, onMessage, onState }) {
       const p = (peer = newPeer());
       p.on('open', () => {
         const conn = p.connect(peerId(room), { reliable: true, serialization: 'json' });
-        const link = { rate: 16, send: (m) => { if (conn.open) conn.send(m); } };
-        conn.on('open', () => conn.send(hello));
+        let ch = null;
+        const link = {
+          direct: true, rate: 16, send: (m) => { if (conn.open) conn.send(m); },
+          aim(m) {
+            if (link.fastOk && ch?.readyState === 'open') { if (ch.bufferedAmount < 400) ch.send(JSON.stringify(m)); }
+            else if (conn.open && !(conn.dataChannel?.bufferedAmount > 400)) conn.send(m); // no acumular posiciones viejas
+          },
+        };
+        conn.on('open', () => { ch = fastChannel(conn); conn.send(hello); });
         conn.on('data', (m) => mine === attempt && receive(link, m));
         conn.on('close', () => { if (mine === attempt && active === link) start(); });
       });
@@ -117,7 +142,8 @@ export function createClient({ room, cid, onMessage, onState }) {
       let lib; try { lib = await loadMqtt(); } catch { return; }
       if (active || mine !== attempt) return;
       const c = (relay = lib.connect(CONFIG.mqttUrl, { reconnectPeriod: 3000, connectTimeout: 8000 }));
-      const link = { rate: 45, send: (m) => c.publish(`${topic(room)}/up`, JSON.stringify({ c: cid, m })) };
+      const link = { rate: 40, send: (m) => c.publish(`${topic(room)}/up`, JSON.stringify({ c: cid, m })) };
+      link.aim = (m) => { if (c.connected && !(c.stream?.socket?.bufferedAmount > 1500)) link.send(m); };
       c.on('connect', () => c.subscribe(`${topic(room)}/down/${cid}`, () => { if (!active) link.send(hello); }));
       c.on('message', (_, raw) => mine === attempt && receive(link, parse(raw.toString())));
       c.on('error', () => {});
@@ -126,11 +152,11 @@ export function createClient({ room, cid, onMessage, onState }) {
   }
   setInterval(() => {
     if (!active) return;
-    if (Date.now() - lastSeen > 7000) start(); else active.send({ t: 'ping' });
+    if (Date.now() - lastSeen > 7000) start(); else active.send({ t: 'ping', k: performance.now() });
   }, 1500);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && active) { lastSeen = Date.now() - 4500; active.send({ t: 'ping' }); }
   });
   start();
-  return { send: (m) => active?.send(m), get rate() { return active?.rate ?? 50; }, retry: start };
+  return { send: (m) => active?.send(m), aim: (m) => active?.aim(m), get rate() { return active?.rate ?? 50; }, retry: start };
 }
