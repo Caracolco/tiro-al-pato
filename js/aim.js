@@ -1,5 +1,5 @@
 // Orientación del celular -> punto en la pantalla (0..1).
-import { CORNER } from './config.js';
+import { CORNER } from './config.js?v=2612231451';
 const RAD = Math.PI / 180;
 
 /** Dirección a la que apunta el borde superior del celular. No depende de cómo se gire la muñeca. */

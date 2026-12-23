@@ -1,8 +1,8 @@
-import { Game, H, PER_ROUND } from './game.js';
-import { createHost, randomId } from './net.js';
-import { MAX_PLAYERS, CORNER } from './config.js';
-import { Track } from './track.js';
-import * as audio from './audio.js';
+import { Game, H, PER_ROUND } from './game.js?v=2612231451';
+import { createHost, randomId } from './net.js?v=2612231451';
+import { MAX_PLAYERS, CORNER } from './config.js?v=2612231451';
+import { Track } from './track.js?v=2612231451';
+import * as audio from './audio.js?v=2612231451';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), COLORS = ['#d9263f', '#2459d6', '#0b7a4b', '#8a2fb8'];
@@ -135,7 +135,8 @@ function updateNet() {
     : !up ? 'Conectando la sala…' : n >= MAX_PLAYERS ? 'Sala llena' : n ? `${n} de ${MAX_PLAYERS} pistolas listas` : 'Escanéame con tu celular';
 }
 function drawQR(room) {
-  const url = new URL('control.html', location.href); url.search = ''; url.hash = room;
+  const url = new URL('control.html', location.href); url.search = new URL(import.meta.url).search; // misma versión en el celular
+  url.hash = room;
   const q = qrcode(0, 'M'); q.addData(url.href); q.make();
   $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   $('qr').dataset.url = url.href;
@@ -165,7 +166,10 @@ createHost({
     if (m.t === 'c') { p.calib = ['center', 'corner'].includes(m.step) ? m.step : null; if (!p.calib) audio.sfx.ready(); return refresh(); }
     if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
     if (m.t === 'a') p.track.push(Number.isFinite(m.k) ? m.k : performance.now(), unit(m.x), unit(m.y), performance.now());
-    if (m.t === 's' && !p.calib) shoot(p, unit(m.x), unit(m.y));
+    if (m.t === 's' && !p.calib) {
+      if (p.link && performance.now() - p.track.at > 500) p.track.push(Number.isFinite(m.k) ? m.k : performance.now(), unit(m.x), unit(m.y), performance.now()); // si la mira no llega, al menos sigue al disparo
+      shoot(p, unit(m.x), unit(m.y));
+    }
   },
 });
 

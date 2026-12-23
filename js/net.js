@@ -1,5 +1,5 @@
 // Conexión pantalla <-> celular. Vía principal: WebRTC (PeerJS). Respaldo: MQTT por WebSocket.
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=2612231451';
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export function randomId(n = 10) {
@@ -56,7 +56,15 @@ export function createHost({ room, onMessage, onStatus, onRoom }) {
     peer.on('connection', (conn) => {
       let cid = null;
       const link = { kind: 'p2p', fast: false, send: (m) => { if (conn.open) conn.send(m); }, close: () => conn.close() };
-      conn.on('open', () => { link.fast = !!fastChannel(conn, (m) => { if (cid && m.t === 'a') onMessage(cid, m, link); }); });
+      conn.on('open', () => {
+        let ackAt = 0;
+        const ch = fastChannel(conn, (m) => {
+          const now = performance.now();
+          if (now - ackAt > 300 && ch.readyState === 'open') { ackAt = now; ch.send('{"t":"ok"}'); } // confirma que sí está llegando
+          if (cid && m.t === 'a') onMessage(cid, m, link);
+        });
+        link.fast = !!ch;
+      });
       conn.on('data', (m) => {
         if (!m || typeof m !== 'object') return;
         if (m.t === 'hi' && typeof m.cid === 'string') cid = m.cid.slice(0, 24);
@@ -123,15 +131,18 @@ export function createClient({ room, cid, onMessage, onState, onPing }) {
       const p = (peer = newPeer());
       p.on('open', () => {
         const conn = p.connect(peerId(room), { reliable: true, serialization: 'json' });
-        let ch = null;
+        let ch = null, okAt = -Infinity, probeAt = 0;
         const link = {
           direct: true, rate: 16, send: (m) => { if (conn.open) conn.send(m); },
           aim(m) {
-            if (link.fastOk && ch?.readyState === 'open') { if (ch.bufferedAmount < 400) ch.send(JSON.stringify(m)); }
-            else if (conn.open && !(conn.dataChannel?.bufferedAmount > 400)) conn.send(m); // no acumular posiciones viejas
+            // El canal rápido solo se usa mientras la pantalla confirme que recibe; si no, va por el normal.
+            const now = performance.now(), open = link.fastOk && ch?.readyState === 'open', works = open && now - okAt < 1200;
+            if (works) { if (ch.bufferedAmount < 400) ch.send(JSON.stringify(m)); return; }
+            if (open && now - probeAt > 500) { probeAt = now; try { ch.send('{"t":"f"}'); } catch {} }
+            if (conn.open && !(conn.dataChannel?.bufferedAmount > 400)) conn.send(m); // no acumular posiciones viejas
           },
         };
-        conn.on('open', () => { ch = fastChannel(conn); conn.send(hello); });
+        conn.on('open', () => { ch = fastChannel(conn, (m) => { if (m.t === 'ok') okAt = performance.now(); }); conn.send(hello); });
         conn.on('data', (m) => mine === attempt && receive(link, m));
         conn.on('close', () => { if (mine === attempt && active === link) start(); });
       });

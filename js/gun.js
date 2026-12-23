@@ -1,6 +1,6 @@
-import { createClient, randomId } from './net.js';
-import { Aimer, direction } from './aim.js';
-import * as audio from './audio.js';
+import { createClient, randomId } from './net.js?v=2612231451';
+import { Aimer, direction } from './aim.js?v=2612231451';
+import * as audio from './audio.js?v=2612231451';
 
 const $ = (id) => document.getElementById(id), body = document.body;
 const room = location.hash.slice(1);

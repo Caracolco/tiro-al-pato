@@ -5,6 +5,8 @@ Una pantalla (PC o TV) muestra el juego y un QR. Cada celular que lo escanea se 
 ## Publicar en GitHub Pages
 En el repositorio: **Settings → Pages → Deploy from a branch → `main` / `(root)`**. No hay que compilar nada.
 
+Antes de subir cualquier cambio corre `sh version.sh`: evita que un navegador mezcle archivos viejos con nuevos.
+
 ## Pasarlo a un dominio
 **Settings → Pages → Custom domain**, crea en tu DNS el registro que GitHub indica y activa **Enforce HTTPS** (sin HTTPS el celular no entrega el giroscopio). El QR se arma con la dirección actual, así que no hay que cambiar código. También funciona en cualquier hosting estático.
 

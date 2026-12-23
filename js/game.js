@@ -1,7 +1,7 @@
 // Lógica y dibujo del juego en una cuadrícula de W x 216 pixeles.
-import { buildSprites, buildScene, applySkin, DUCKS, HORIZON } from './art.js';
-import { SKIN } from './config.js';
-import { sfx } from './audio.js';
+import { buildSprites, buildScene, applySkin, DUCKS, HORIZON } from './art.js?v=2612231451';
+import { SKIN } from './config.js?v=2612231451';
+import { sfx } from './audio.js?v=2612231451';
 
 export const H = 216;
 export const PER_ROUND = 10;
