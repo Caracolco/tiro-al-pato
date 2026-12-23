@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tiro al Pato: tu celular es la pistola</title>
+<meta name="description" content="Escanea el QR, apunta con el celular a la pantalla y tumba los patos.">
+<meta name="theme-color" content="#2459d6">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/pixelify-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="screen">
+<main id="stage" data-phase="lobby">
+  <canvas id="art" aria-hidden="true"></canvas>
+
+  <section id="lobby">
+    <div class="lead">
+      <h1>Tiro al Pato</h1>
+      <ol>
+        <li>Escanea el código con la cámara del celular.</li>
+        <li>Apunta a esta pantalla como si fuera una pistola.</li>
+        <li>Dispárale a JUGAR para empezar.</li>
+        <li>¿Sin celular? Haz clic en JUGAR y usa el mouse.</li>
+      </ol>
+      <button id="play" class="sign" data-target>JUGAR</button>
+    </div>
+    <div class="board" id="board">
+      <div id="qr" role="img" aria-label="Código QR para conectar el celular"></div>
+      <p id="net" role="status">Abriendo la sala…</p>
+    </div>
+  </section>
+
+  <section id="banner" role="status" hidden><h2></h2><p></p></section>
+  <section id="results" hidden>
+    <h2></h2><div id="table"></div>
+    <button id="again" class="sign" data-target>OTRA VEZ</button>
+  </section>
+
+  <footer id="hud">
+    <div id="round"></div>
+    <div id="players"></div>
+    <div id="ducks" role="img"></div>
+  </footer>
+
+  <div id="calib"></div>
+  <div id="aims" aria-hidden="true"></div>
+  <nav id="tools">
+    <button id="mute" type="button">Activar sonido</button>
+    <button id="full" type="button">Pantalla completa</button>
+  </nav>
+</main>
+<p id="portrait">Esta es la pantalla del juego. Ábrela en un computador o un TV y escanea el código desde aquí con tu celular.</p>
+<noscript>El juego necesita JavaScript activado.</noscript>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/screen.js"></script>
+</body>
+</html>

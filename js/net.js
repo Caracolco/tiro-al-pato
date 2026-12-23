@@ -1,0 +1,136 @@
+// Conexión pantalla <-> celular. Vía principal: WebRTC (PeerJS). Respaldo: MQTT por WebSocket.
+import { CONFIG } from './config.js';
+
+const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+export function randomId(n = 10) {
+  const b = crypto.getRandomValues(new Uint8Array(n));
+  return Array.from(b, (v) => ALPHABET[v % ALPHABET.length]).join('');
+}
+const peerId = (room) => `tiro-al-pato-${room}`;
+const topic = (room) => `tiro-al-pato/${room}`;
+const newPeer = (id) => (id ? new Peer(id, CONFIG.peer || {}) : new Peer(CONFIG.peer || {}));
+
+let mqttLib;
+function loadMqtt() {
+  mqttLib ||= new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/mqtt.min.js';
+    s.onload = () => ok(globalThis.mqtt);
+    s.onerror = () => { mqttLib = null; fail(new Error('mqtt')); };
+    document.head.append(s);
+  });
+  return mqttLib;
+}
+const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
+
+/** Pantalla. onMessage(cid, msg, link); onStatus({peer, relay}); onRoom(room) si hay que cambiar de sala. */
+export function createHost({ room, onMessage, onStatus, onRoom }) {
+  const status = { peer: false, relay: false };
+  const set = (k, v) => { status[k] = v; onStatus({ ...status }); };
+  let peer, relay, retry;
+
+  function openPeer() {
+    peer = newPeer(peerId(room));
+    peer.on('open', () => set('peer', true));
+    peer.on('disconnected', () => {
+      set('peer', false);
+      clearTimeout(retry);
+      retry = setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 2000);
+    });
+    peer.on('error', (e) => {
+      if (e.type === 'unavailable-id') { // la pestaña anterior sigue ocupando la sala
+        peer.destroy(); relay?.end(true);
+        room = randomId(); onRoom(room); openPeer(); openRelay();
+      } else if (['network', 'server-error', 'socket-error'].includes(e.type) && peer.destroyed) {
+        clearTimeout(retry); retry = setTimeout(openPeer, 4000);
+      }
+    });
+    peer.on('connection', (conn) => {
+      let cid = null;
+      const link = { kind: 'p2p', send: (m) => { if (conn.open) conn.send(m); }, close: () => conn.close() };
+      conn.on('data', (m) => {
+        if (!m || typeof m !== 'object') return;
+        if (m.t === 'hi' && typeof m.cid === 'string') cid = m.cid.slice(0, 24);
+        if (cid) onMessage(cid, m, link);
+      });
+    });
+  }
+  async function openRelay() {
+    if (!CONFIG.mqttUrl) return;
+    const myRoom = room;
+    try {
+      const lib = await loadMqtt();
+      if (myRoom !== room) return;
+      relay = lib.connect(CONFIG.mqttUrl, { reconnectPeriod: 5000, connectTimeout: 8000 });
+    } catch { return; }
+    const client = relay, links = new Map();
+    client.on('connect', () => client.subscribe(`${topic(myRoom)}/up`, (e) => { if (!e) set('relay', true); }));
+    client.on('close', () => { if (client === relay) set('relay', false); });
+    client.on('error', () => {});
+    client.on('message', (_, raw) => {
+      const p = parse(raw.toString());
+      if (!p || typeof p.c !== 'string' || !/^[a-z0-9]{1,24}$/.test(p.c) || !p.m) return;
+      if (!links.has(p.c)) {
+        links.set(p.c, { kind: 'relay', close() {}, send: (m) => client.publish(`${topic(myRoom)}/down/${p.c}`, JSON.stringify(m)) });
+      }
+      onMessage(p.c, p.m, links.get(p.c));
+    });
+  }
+  openPeer(); openRelay();
+}
+
+/** Celular. Se reconecta solo. onState('connecting'|'online'|'lost'); onMessage(msg). */
+export function createClient({ room, cid, onMessage, onState }) {
+  let active = null, attempt = 0, peer, relay, timers = [], lastSeen = 0;
+  const later = (f, ms) => timers.push(setTimeout(f, ms));
+  const cleanup = () => {
+    timers.forEach(clearTimeout); timers = [];
+    try { peer?.destroy(); } catch {}
+    try { relay?.end(true); } catch {}
+    peer = relay = active = null;
+  };
+  const adopt = (link) => { if (!active) { active = link; onState('online'); } return active === link; };
+  function receive(link, m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'welcome' && !adopt(link)) return;
+    if (active !== link && m.t !== 'full') return;
+    lastSeen = Date.now(); onMessage(m);
+  }
+  function start() {
+    cleanup();
+    const mine = ++attempt;
+    const hello = { t: 'hi', cid };
+    onState('connecting');
+    if (globalThis.Peer) {
+      const p = (peer = newPeer());
+      p.on('open', () => {
+        const conn = p.connect(peerId(room), { reliable: true, serialization: 'json' });
+        const link = { rate: 16, send: (m) => { if (conn.open) conn.send(m); } };
+        conn.on('open', () => conn.send(hello));
+        conn.on('data', (m) => mine === attempt && receive(link, m));
+        conn.on('close', () => { if (mine === attempt && active === link) start(); });
+      });
+      p.on('error', () => {});
+    }
+    if (CONFIG.mqttUrl) later(async () => {
+      if (active || mine !== attempt) return;
+      let lib; try { lib = await loadMqtt(); } catch { return; }
+      if (active || mine !== attempt) return;
+      const c = (relay = lib.connect(CONFIG.mqttUrl, { reconnectPeriod: 3000, connectTimeout: 8000 }));
+      const link = { rate: 45, send: (m) => c.publish(`${topic(room)}/up`, JSON.stringify({ c: cid, m })) };
+      c.on('connect', () => c.subscribe(`${topic(room)}/down/${cid}`, () => { if (!active) link.send(hello); }));
+      c.on('message', (_, raw) => mine === attempt && receive(link, parse(raw.toString())));
+      c.on('error', () => {});
+    }, CONFIG.fallbackMs);
+    later(() => { if (!active && mine === attempt) { onState('lost'); later(start, 3000); } }, 16000);
+  }
+  setInterval(() => {
+    if (!active) return;
+    if (Date.now() - lastSeen > 7000) start(); else active.send({ t: 'ping' });
+  }, 1500);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && active) { lastSeen = Date.now() - 4500; active.send({ t: 'ping' }); }
+  });
+  start();
+  return { send: (m) => active?.send(m), get rate() { return active?.rate ?? 50; }, retry: start };
+}
